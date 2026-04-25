@@ -31,6 +31,7 @@ import {
   partialEncodeURIPath,
   processSrcSet,
   removeLeadingSlash,
+  safeRealpathSync,
   unique,
 } from '../utils'
 import type { ResolvedConfig } from '../config'
@@ -82,6 +83,16 @@ export const isHTMLProxy = (id: string): boolean => isHtmlProxyRE.test(id)
 
 export const isHTMLRequest = (request: string): boolean =>
   htmlLangRE.test(request)
+
+export function getHtmlRelativePath(
+  config: Pick<ResolvedConfig, 'root' | 'resolve'>,
+  filename: string,
+): string {
+  const root = config.resolve.preserveSymlinks
+    ? config.root
+    : safeRealpathSync(config.root)
+  return normalizePath(path.relative(root, filename))
+}
 
 // HTML Proxy Caches are stored by config -> filePath -> index
 export const htmlProxyMap: WeakMap<
@@ -434,7 +445,7 @@ export function buildHtmlPlugin(config: ResolvedConfig): Plugin {
       filter: { id: /\.html$/ },
       async handler(html, id) {
         id = normalizePath(id)
-        const relativeUrlPath = normalizePath(path.relative(config.root, id))
+        const relativeUrlPath = getHtmlRelativePath(config, id)
         const publicPath = `/${relativeUrlPath}`
         const publicBase = getBaseInHTML(relativeUrlPath, config)
 
@@ -890,9 +901,7 @@ export function buildHtmlPlugin(config: ResolvedConfig): Plugin {
         )
 
       for (const [normalizedId, html] of processedHtml(this)) {
-        const relativeUrlPath = normalizePath(
-          path.relative(config.root, normalizedId),
-        )
+        const relativeUrlPath = getHtmlRelativePath(config, normalizedId)
         const assetsBase = getBaseInHTML(relativeUrlPath, config)
         const toOutputFilePath = (
           filename: string,
@@ -1050,9 +1059,7 @@ export function buildHtmlPlugin(config: ResolvedConfig): Plugin {
           inlineEntryChunk.add(chunk.fileName)
         }
 
-        const shortEmitName = normalizePath(
-          path.relative(config.root, normalizedId),
-        )
+        const shortEmitName = getHtmlRelativePath(config, normalizedId)
         this.emitFile({
           type: 'asset',
           originalFileName: normalizedId,
@@ -1172,9 +1179,7 @@ export function preImportMapHook(
     if (importMapAppendIndex < 0) return
 
     if (importMapAppendIndex < importMapIndex) {
-      const relativeHtml = normalizePath(
-        path.relative(config.root, ctx.filename),
-      )
+      const relativeHtml = getHtmlRelativePath(config, ctx.filename)
       config.logger.warnOnce(
         colors.yellow(
           colors.bold(
@@ -1258,9 +1263,7 @@ export function htmlEnvHook(config: ResolvedConfig): IndexHtmlTransformHook {
         return env[key]
       } else {
         if (envPrefix.some((prefix) => key.startsWith(prefix))) {
-          const relativeHtml = normalizePath(
-            path.relative(config.root, ctx.filename),
-          )
+          const relativeHtml = getHtmlRelativePath(config, ctx.filename)
           config.logger.warn(
             colors.yellow(
               colors.bold(

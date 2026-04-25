@@ -1,6 +1,9 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { describe, expect, test } from 'vitest'
 import type { OutputBundle, OutputChunk } from 'rolldown'
-import { getCssFilesForChunk } from '../plugins/html'
+import { getCssFilesForChunk, getHtmlRelativePath } from '../plugins/html'
 
 function createChunk(
   fileName: string,
@@ -238,5 +241,38 @@ describe('getCssFilesForChunk', () => {
       'b.css',
       'a.css',
     ])
+  })
+})
+
+describe('getHtmlRelativePath', () => {
+  test('uses the real root path when preserveSymlinks is disabled', () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vite-html-'))
+
+    try {
+      const realProjectDir = path.join(tempDir, 'real-project')
+      fs.mkdirSync(realProjectDir)
+
+      const htmlFile = path.join(realProjectDir, 'index.html')
+      fs.writeFileSync(htmlFile, '<!doctype html>')
+
+      const linkedProjectDir = path.join(tempDir, 'linked-project')
+      fs.symlinkSync(
+        realProjectDir,
+        linkedProjectDir,
+        process.platform === 'win32' ? 'junction' : 'dir',
+      )
+
+      expect(
+        getHtmlRelativePath(
+          {
+            root: linkedProjectDir,
+            resolve: { preserveSymlinks: false },
+          },
+          fs.realpathSync(htmlFile),
+        ),
+      ).toBe('index.html')
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true })
+    }
   })
 })
